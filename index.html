@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PaperTrack - Student Portal | ශිෂ්‍ය ද්වාරය</title>
+    <meta name="description" content="View your paper class attendance history and manage your student profile.">
+    <!-- PWA Manifest & Theme Color -->
+    <link rel="manifest" href="manifest-student.json">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" href="logo.png">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Supabase Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #f5f5f5;
+        }
+        .font-outfit {
+            font-family: 'Outfit', sans-serif;
+        }
+        /* Mobile bottom nav (show on small screens) */
+        #mobileBottomNav { display: none; }
+        @media (max-width: 767px) {
+            #mobileBottomNav {
+                display: flex;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                z-index: 100;
+                background: rgba(10,10,10,0.98);
+                border-top: 1px solid #1a1a1a;
+                padding: 6px 0 env(safe-area-inset-bottom, 6px);
+                backdrop-filter: blur(20px);
+                -webkit-backdrop-filter: blur(20px);
+            }
+            /* Push main content above the bottom nav */
+            main { padding-bottom: 80px !important; }
+        }
+        .mobile-nav-btn {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding: 6px 4px;
+            color: #737373;
+            font-size: 9px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: color 0.15s, background 0.15s;
+            text-decoration: none;
+            border: none;
+            background: transparent;
+        }
+        .mobile-nav-btn.active, .mobile-nav-btn:active { color: #10b981; }
+        .mobile-nav-btn svg { width:20px; height:20px; }
+        /* Mobile More Drawer */
+        #mobileMoreDrawer { display: none; position: fixed; bottom: 65px; left: 0; right: 0; z-index: 99; background: rgba(12,12,12,0.98); border-top: 1px solid #1a1a1a; padding: 12px; max-height: 70vh; overflow-y: auto; backdrop-filter: blur(20px); }
+        #mobileMoreDrawer.open { display: block; }
+        #mobileDrawerBackdrop { display:none; position: fixed; inset:0; z-index:98; background: rgba(0,0,0,0.6); }
+        #mobileDrawerBackdrop.open { display:block; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-brand-500/20 selection:text-brand-500">
+    
+    <!-- Top Navbar -->
+    <header class="border-b border-neutral-900 bg-neutral-950/80 backdrop-blur sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <img src="logo.png" alt="PaperTrack Logo" class="w-9 h-9 object-contain">
+                <div>
+                    <h1 class="text-lg font-bold font-outfit text-white leading-tight">PaperTrack</h1>
+                    <p class="text-xs text-neutral-400">Student Portal | ශිෂ්‍ය ද්වාරය</p>
+                </div>
+            </div>
+            
+            <div id="studentInfo" class="hidden flex items-center gap-4">
+                <div class="text-right hidden sm:block">
+                    <div id="activeStudentName" class="text-sm font-semibold text-white">Student</div>
+                    <div id="activeClassId" class="text-xs text-neutral-400">Class ID: 1023</div>
+                </div>
+                <button id="logoutBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-900 border border-neutral-800 hover:bg-neutral-800 text-neutral-300 hover:text-white transition text-xs font-medium">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span>Log Out | ඉවත් වන්න</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 py-6 md:py-8">
+        
+        <!-- VERIFICATION SCREEN (Initial State) -->
+        <section id="verifySection" class="max-w-md mx-auto my-8 md:my-12 bg-neutral-900/60 border border-neutral-800 p-6 md:p-8 rounded-2xl shadow-xl backdrop-blur-md">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-bold font-outfit text-white mb-2">Welcome | සාදරයෙන් පිළිගනිමු</h2>
+                <p class="text-neutral-400 text-sm">Enter details to view history & edit profile</p>
+                <p class="text-neutral-500 text-xs mt-1">ඔබගේ විස්තර බැලීමට සහ ඇතුලත් කිරීමට පන්තියේ අංකය ඇතුලත් කරන්න</p>
+            </div>
+
+            <div id="verifyError" class="hidden mb-6 p-4 bg-red-950/40 border border-red-900/50 rounded-xl text-red-400 text-sm flex items-start gap-2.5">
+                <i data-lucide="alert-circle" class="w-5 h-5 flex-shrink-0 mt-0.5"></i>
+                <div id="verifyErrorText">Error message goes here.</div>
+            </div>
+
+            <form id="verifyForm" class="space-y-5">
+                <div>
+                    <label for="classIdInput" class="block text-sm font-medium text-neutral-300 mb-1.5">Class ID | පන්තියේ අංකය <span class="text-red-500">*</span></label>
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" id="classIdInput" required autocomplete="off" maxlength="7" class="w-full px-4 py-3 rounded-xl bg-neutral-950 border border-neutral-800 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-neutral-600 transition" placeholder="e.g. 1023">
+                </div>
+
+                <div>
+                    <label for="alYearSelect" class="block text-sm font-medium text-neutral-300 mb-1.5">A/L Year | විභාග වර්ෂය <span class="text-red-500">*</span></label>
+                    <select id="alYearSelect" required class="w-full px-4 py-3 rounded-xl bg-neutral-950 border border-neutral-800 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white transition">
+                        <option value="" disabled selected>Select A/L Year...</option>
+                        <!-- Options filled by JS -->
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 active:bg-brand-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-brand-500/10 hover:shadow-brand-500/20 transition duration-200 flex items-center justify-center gap-2">
+                    <span>Continue | ඉදිරියට යන්න</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+            </form>
+        </section>
+
+        <!-- DASHBOARD SCREEN (Logged In) -->
+        <section id="dashboardSection" class="hidden space-y-6 md:space-y-8 animate-fade-in">
+            
+            <!-- Student Header Panel -->
+            <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
+                <div class="flex items-center gap-4">
+                    <div id="studentAvatar" class="w-14 h-14 md:w-16 md:h-16 rounded-full bg-brand-500/10 border-2 border-brand-500/20 flex items-center justify-center text-brand-500 text-xl md:text-2xl font-bold font-outfit flex-shrink-0">
+                        S
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="dashboardStudentName" class="text-xl md:text-2xl font-bold font-outfit text-white">Student Name</h2>
+                            <span id="profileStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-neutral-800 text-neutral-400">Incomplete</span>
+                        </div>
+                        <div class="flex items-center gap-4 text-sm text-neutral-400 mt-1">
+                            <span class="flex items-center gap-1"><i data-lucide="tag" class="w-4 h-4"></i> Class ID: <strong id="dashboardClassId" class="text-white">1023</strong></span>
+                            <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-4 h-4"></i> Batch: <strong id="dashboardAlYear" class="text-white">2026 A/L</strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3 w-full md:w-auto">
+                    <div class="flex-1 md:flex-none text-center bg-neutral-950 border border-neutral-800/80 rounded-xl px-4 py-2.5">
+                        <div id="countWrote" class="text-xl font-bold text-emerald-500">0</div>
+                        <div class="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">Wrote in Class</div>
+                        <div class="text-[9px] text-neutral-500">පන්තියේදී ලිවීය</div>
+                    </div>
+                    <div class="flex-1 md:flex-none text-center bg-neutral-950 border border-neutral-800/80 rounded-xl px-4 py-2.5">
+                        <div id="countHome" class="text-xl font-bold text-amber-500">0</div>
+                        <div class="text-[10px] text-neutral-400 uppercase tracking-wider font-semibold">Took Home</div>
+                        <div class="text-[9px] text-neutral-500">නිවසට රැගෙන ගියේය</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile Update Status Notifications -->
+            <div id="statusNotificationArea" class="hidden">
+                <!-- Will be dynamically injected by JS -->
+            </div>
+
+            <!-- Split Panel: Profile Update Form vs Paper History -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
+                
+                <!-- Left: Profile Request Form / Info -->
+                <div class="lg:col-span-1 space-y-6">
+                    <div id="profileFormCard" class="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 md:p-6">
+                        <h3 class="text-lg font-bold font-outfit text-white mb-1.5 flex items-center gap-2">
+                            <i data-lucide="user-edit" class="text-brand-500"></i>
+                            Update Profile | විස්තර යාවත්කාලීන කරන්න
+                        </h3>
+                        <p class="text-xs text-neutral-400 mb-6">Enter your details to complete or update your profile. Admin approval is required.</p>
+
+                        <div id="profileFormError" class="hidden mb-4 p-3 bg-red-950/40 border border-red-900/50 rounded-xl text-red-400 text-xs">
+                            Error goes here
+                        </div>
+
+                        <form id="profileForm" class="space-y-4">
+                            <div>
+                                <label for="profileName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">Full Name | සම්පූර්ණ නම <span class="text-red-500">*</span></label>
+                                <input type="text" id="profileName" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-neutral-700 transition" placeholder="e.g. Kasun Perera">
+                            </div>
+
+                            <div>
+                                <label for="profileEmail" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">Email Address | ඊමේල් ලිපිනය <span class="text-red-500">*</span></label>
+                                <input type="email" id="profileEmail" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-neutral-700 transition" placeholder="e.g. kasun@example.com">
+                            </div>
+
+                            <div>
+                                <label for="profilePhone" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">Phone Number | දුරකථන අංකය <span class="text-red-500">*</span></label>
+                                <input type="text" id="profilePhone" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-neutral-700 transition" placeholder="e.g. 0771234567">
+                            </div>
+
+                            <div>
+                                <label for="profileNic" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">NIC | ජාතික හැඳුනුම්පත් අංකය</label>
+                                <input type="text" id="profileNic" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-neutral-700 transition" placeholder="e.g. 200512345678">
+                            </div>
+
+                            <div>
+                                <label for="profileBirthday" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">Birthday | උපන් දිනය</label>
+                                <input type="date" id="profileBirthday" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white transition">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">Profile Photo | ඡායාරූපය</label>
+                                <div class="flex items-center gap-3">
+                                    <div id="photoPreview" class="w-12 h-12 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 overflow-hidden">
+                                        <i data-lucide="image" class="w-5 h-5"></i>
+                                    </div>
+                                    <input type="file" id="profilePhoto" accept="image/*" class="text-xs text-neutral-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-neutral-800 file:text-neutral-200 hover:file:bg-neutral-700 file:cursor-pointer transition">
+                                </div>
+                                <span class="text-[10px] text-neutral-500 mt-1 block">Maximum size 1MB (JPG/PNG).</span>
+                            </div>
+
+                            <button type="submit" class="w-full bg-brand-500 hover:bg-brand-600 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition duration-200 text-sm flex items-center justify-center gap-1.5 mt-4">
+                                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                                <span>Submit for Approval | අනුමැතියට යොමු කරන්න</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Lock Notice -->
+                    <div id="profileLockedCard" class="hidden bg-neutral-900/60 border border-neutral-800/80 rounded-2xl p-6 md:p-8 text-center space-y-4">
+                        <div class="w-12 h-12 bg-neutral-950 text-neutral-500 border border-neutral-800/60 rounded-full flex items-center justify-center mx-auto">
+                            <i data-lucide="lock" class="w-6 h-6 text-emerald-500"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-semibold text-white text-sm">Profile Submission Locked</h4>
+                            <p class="text-xs text-neutral-400 mt-1">ඔබගේ විස්තර දැනටමත් අනුමත කර ඇත. සංස්කරණය කිරීමට අවශ්‍ය නම් instructor අමතන්න.</p>
+                            <p class="text-[11px] text-neutral-500 mt-2">Your profile is approved. Submission is locked. Contact administrators if you need changes.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Paper History Table -->
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 md:p-6">
+                        <div class="flex items-center justify-between mb-6 flex-wrap gap-4">
+                            <div>
+                                <h3 class="text-lg font-bold font-outfit text-white flex items-center gap-2">
+                                    <i data-lucide="history" class="text-brand-500"></i>
+                                    Paper Attendance History | ප්‍රශ්න පත්‍ර ඉතිහාසය
+                                </h3>
+                                <p class="text-xs text-neutral-400">All papers recorded for your Class ID</p>
+                            </div>
+                            
+                            <!-- Search/Filter -->
+                            <div class="relative w-full sm:w-auto">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500">
+                                    <i data-lucide="search" class="w-4 h-4"></i>
+                                </span>
+                                <input type="text" id="paperSearchInput" class="w-full sm:w-64 pl-9 pr-4 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white placeholder-neutral-600 focus:border-brand-500 focus:ring-0 transition" placeholder="Filter papers... (e.g. June, Black)">
+                            </div>
+                        </div>
+
+                        <!-- Table Container -->
+                        <div class="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-950">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-neutral-900 text-neutral-300 font-semibold border-b border-neutral-800 uppercase tracking-wider">
+                                        <th class="px-4 py-3">Date | දිනය</th>
+                                        <th class="px-4 py-3">Time | වේලාව</th>
+                                        <th class="px-4 py-3">Category | කාණ්ඩය</th>
+                                        <th class="px-4 py-3">Paper No | අංකය</th>
+                                        <th class="px-4 py-3 text-right">Status | තත්ත්වය</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="paperHistoryBody" class="divide-y divide-neutral-900">
+                                    <!-- Rows filled by JS -->
+                                    <tr>
+                                        <td colspan="5" class="px-4 py-8 text-center text-neutral-500">Loading paper history...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="mt-auto border-t border-neutral-900 bg-neutral-950 py-6">
+        <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
+            <div class="flex items-center gap-2">
+                <img src="logo.png" alt="" class="w-5 h-5 object-contain opacity-60">
+                <span>&copy; 2026 PaperTrack. All rights reserved.</span>
+            </div>
+            <div class="flex items-center gap-1 text-neutral-400">
+                <span>Developed by</span>
+                <a href="https://dilnuka13.github.io/my/" target="_blank" class="text-brand-500 hover:underline font-medium">Isara Dilnuka</a>
+                <i data-lucide="heart" class="w-3.5 h-3.5 text-red-500 fill-current"></i>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===== MOBILE BOTTOM NAVIGATION BAR ===== -->
+    <nav id="mobileBottomNav">
+        <a href="#/dashboard" class="mobile-nav-btn" data-page="dashboard">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Home</span>
+        </a>
+        <a href="#/attendance-marking" class="mobile-nav-btn" data-page="attendance-marking">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Mark</span>
+        </a>
+        <a href="#/students" class="mobile-nav-btn" data-page="students">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>
+            <span>Students</span>
+        </a>
+        <a href="#/reports" class="mobile-nav-btn" data-page="reports">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+            <span>Reports</span>
+        </a>
+        <button class="mobile-nav-btn" id="mobileMoreBtn">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"/></svg>
+            <span>More</span>
+        </button>
+    </nav>
+
+    <!-- Mobile More Drawer Backdrop -->
+    <div id="mobileDrawerBackdrop"></div>
+
+    <!-- Mobile More Drawer -->
+    <div id="mobileMoreDrawer">
+        <div class="flex items-center justify-between mb-3 pb-3 border-b border-neutral-800">
+            <div class="flex items-center gap-2">
+                <img src="logo.png" alt="" class="w-7 h-7 object-contain">
+                <span class="font-bold text-white font-outfit text-sm">PaperTrack</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-500 flex items-center justify-center font-bold text-xs">S</div>
+                <div>
+                    <div class="text-xs font-semibold text-white leading-none">Student</div>
+                    <div class="text-[9px] text-neutral-500 uppercase">Role</div>
+                </div>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <a href="#/paper-sessions" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-sessions">
+                <i data-lucide="clock" class="w-4 h-4 text-brand-500"></i> Sessions
+            </a>
+            <a href="#/al-years" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="al-years">
+                <i data-lucide="calendar" class="w-4 h-4 text-blue-500"></i> A/L Years
+            </a>
+            <a href="#/paper-categories" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-categories">
+                <i data-lucide="folder" class="w-4 h-4 text-yellow-500"></i> Categories
+            </a>
+            <a href="#/paper-items" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-items">
+                <i data-lucide="file-text" class="w-4 h-4 text-purple-500"></i> Paper Items
+            </a>
+            <a href="#/profile-requests" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="profile-requests">
+                <i data-lucide="user-plus" class="w-4 h-4 text-amber-500"></i> Requests
+            </a>
+            <a href="#/activity-logs" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="activity-logs">
+                <i data-lucide="history" class="w-4 h-4 text-red-400"></i> Activity Logs
+            </a>
+            <a href="#/settings" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="settings">
+                <i data-lucide="settings" class="w-4 h-4 text-neutral-400"></i> Settings
+            </a>
+        </div>
+        <div class="mt-3 pt-3 border-t border-neutral-800">
+            <p class="text-[10px] text-neutral-500 text-center">PaperTrack &copy; 2026 &mdash; Developed by <a href="https://dilnuka13.github.io/my/" target="_blank" class="text-brand-500 hover:underline">Isara Dilnuka</a></p>
+        </div>
+    </div>
+
+    <div id="mobileDrawerBackdrop"></div>
+
+    <script>
+    (function() {
+        const moreBtn = document.getElementById('mobileMoreBtn');
+        const drawer = document.getElementById('mobileMoreDrawer');
+        const backdrop = document.getElementById('mobileDrawerBackdrop');
+        function closeDrawer() {
+            if (drawer) drawer.classList.remove('open');
+            if (backdrop) backdrop.classList.remove('open');
+        }
+        if (moreBtn) {
+            moreBtn.addEventListener('click', function() {
+                if (drawer) drawer.classList.toggle('open');
+                if (backdrop) backdrop.classList.toggle('open');
+            });
+        }
+        if (backdrop) backdrop.addEventListener('click', closeDrawer);
+        document.querySelectorAll('.drawer-nav-item').forEach(function(el) {
+            el.addEventListener('click', function() { closeDrawer(); });
+        });
+    })();
+    </script>
+
+    <!-- Student Script -->
+    <script type="module" src="student.js"></script>
+
+    <!-- PWA Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker-student.js')
+                    .then(registration => {
+                        console.log('Student Portal ServiceWorker registration successful with scope: ', registration.scope);
+                    })
+                    .catch(err => {
+                        console.log('Student Portal ServiceWorker registration failed: ', err);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>

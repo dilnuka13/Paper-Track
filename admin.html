@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PaperTrack - Admin Control Panel</title>
+    <meta name="description" content="PaperTrack Admin Panel — Manage paper class attendance, students, reports and system settings.">
+    <!-- PWA Manifest & Theme Color -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#191c1b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" href="logo.png">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                borderRadius: {
+                    'none': '0',
+                    'sm': '0.125rem', // 2px
+                    '': '0.25rem',    // 4px
+                    'md': '0.375rem', // 6px
+                    'lg': '0.5rem',   // 8px
+                    'xl': '0.75rem',  // 12px
+                    '2xl': '1rem',    // 16px
+                    '3xl': '1.5rem',  // 24px
+                    'full': '9999px',
+                },
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#42d7a8',
+                        'on-primary': '#003827',
+                        'primary-container': '#00513a',
+                        'on-primary-container': '#62f4c3',
+                        'background': '#191c1b',
+                        'on-background': '#e1e3e0',
+                        'surface': '#191c1b',
+                        'on-surface': '#e1e3e0',
+                        'surface-variant': '#404944',
+                        'on-surface-variant': '#c0c9c2',
+                        'outline': '#8a938e',
+                        'outline-variant': '#404944',
+                        'brand': { 500: '#42d7a8' } // Legacy support
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Supabase Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Bcryptjs for hashing and client comparison -->
+    <script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
+    <!-- SheetJS for Excel Exports -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- jsPDF for PDF Exports -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+    <!-- HTML5 QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <!-- SimpleWebAuthn for Passkeys -->
+    <script type="module">
+        import { startRegistration, startAuthentication } from 'https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@9.0.1/dist/bundle/index.es.js';
+        window.simpleWebAuthnBrowser = { startRegistration, startAuthentication };
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #f5f5f5;
+        }
+        .font-outfit {
+            font-family: 'Outfit', sans-serif;
+        }
+        /* Custom scrollbar for dark layout */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2120;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #404944;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #10b981;
+        }
+
+        /* ===== MOBILE BOTTOM NAV ===== */
+        #mobileBottomNav {
+            display: none;
+        }
+        @media (max-width: 767px) {
+            #mobileBottomNav {
+                display: flex;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                z-index: 100;
+                background: rgba(29, 32, 30, 0.9); /* Surface + opacity */
+                border-top: 1px solid #404944;
+                padding: 6px 0 env(safe-area-inset-bottom, 6px);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(20px);
+            }
+            /* Push main content above bottom nav */
+            #adminLayout > div > main {
+                padding-bottom: 80px !important;
+            }
+            /* Hide desktop sidebar on mobile completely */
+            #sidebar {
+                display: none !important;
+            }
+            /* Mobile top bar height adjustments */
+            #adminLayout > div > header {
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+        }
+        .mobile-nav-btn {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding: 6px 4px;
+            color: #737373;
+            font-size: 9px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            border-radius: 12px;
+            transition: color 0.15s, background 0.15s;
+            text-decoration: none;
+            border: none;
+            background: transparent;
+        }
+        .mobile-nav-btn.active,
+        .mobile-nav-btn:active {
+            color: #42d7a8;
+        }
+        .mobile-nav-btn svg {
+            width: 20px;
+            height: 20px;
+        }
+        /* Mobile More Menu Drawer */
+        #mobileMoreDrawer {
+            display: none;
+            position: fixed;
+            bottom: 65px;
+            left: 0;
+            right: 0;
+            z-index: 99;
+            background: rgba(29, 32, 30, 0.95);
+            border-top: 1px solid #404944;
+            border-bottom: none;
+            padding: 12px;
+            max-height: 70vh;
+            overflow-y: auto;
+            backdrop-filter: blur(12px);
+        }
+        #mobileMoreDrawer.open {
+            display: block;
+        }
+        /* More drawer backdrop */
+        #mobileDrawerBackdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 98;
+            background: rgba(0,0,0,0.6);
+        }
+        #mobileDrawerBackdrop.open {
+            display: block;
+        }
+        /* Responsive table cards on mobile */
+        @media (max-width: 640px) {
+            .overflow-x-auto table {
+                min-width: 600px;
+            }
+        }
+        /* Compact stat cards on mobile */
+        @media (max-width: 640px) {
+            #dashboardStatsContainer {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-brand-500/20 selection:text-brand-500">
+
+    <!-- ==================== 1. LOGIN SCREEN ==================== -->
+    <div id="loginView" class="flex-grow flex items-center justify-center p-4">
+        <div class="max-w-sm w-full bg-background p-8 rounded-3xl space-y-6">
+            <div class="text-center space-y-2">
+                <div class="inline-flex p-3 bg-primary-container rounded-2xl text-primary mb-2">
+                    <i data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-2xl font-bold font-outfit text-on-background">PaperTrack Admin</h1>
+                <p class="text-xs text-on-surface-variant">Class Attendance & Paper Tracking Portal</p>
+            </div>
+
+            <div id="loginError" class="hidden p-3 bg-red-950/40 border border-red-900/50 rounded-xl text-red-300 text-xs flex items-start gap-2">
+                <i data-lucide="alert-circle" class="w-4 h-4 flex-shrink-0 mt-0.5"></i>
+                <span id="loginErrorText">Error message here</span>
+            </div>
+
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label for="loginEmail" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider mb-1.5">Email Address</label>
+                    <input type="email" id="loginEmail" required class="w-full px-4 py-3 rounded-xl bg-surface-variant/20 border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary text-sm text-on-surface placeholder-on-surface-variant/60 transition" placeholder="admin@example.com">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="loginPassword" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Password</label>
+                    </div>
+                    <input type="password" id="loginPassword" required class="w-full px-4 py-3 rounded-xl bg-surface-variant/20 border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary text-sm text-on-surface placeholder-on-surface-variant/60 transition" placeholder="••••••••">
+                </div>
+
+                <button type="submit" class="w-full bg-primary hover:opacity-90 text-on-primary font-semibold py-3 rounded-full transition duration-200 flex items-center justify-center gap-2 text-sm">
+                    <span>Log In</span>
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                </button>
+
+                <div class="relative flex items-center py-1">
+                    <div class="flex-grow border-t border-outline-variant"></div>
+                    <span class="flex-shrink mx-4 text-xs text-on-surface-variant">Or</span>
+                    <div class="flex-grow border-t border-outline-variant"></div>
+                </div>
+
+                <button type="button" id="btnPasskeyLogin" class="w-full bg-primary-container hover:opacity-90 text-on-primary-container font-semibold py-3 rounded-full transition duration-200 flex items-center justify-center gap-2 text-sm">
+                    <i data-lucide="fingerprint" class="w-4 h-4"></i>
+                    <span>Sign in with a Passkey</span>
+                </button>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 2. MAIN ADMIN LAYOUT ==================== -->
+    <div id="adminLayout" class="hidden flex-grow flex flex-col md:flex-row">
+        
+        <!-- Sidebar Navigation (Desktop Only) -->
+        <aside id="sidebar" class="hidden md:flex w-64 bg-background border-r border-outline-variant/20 flex-col shrink-0">
+            <!-- Brand header -->
+            <div class="p-4 border-b border-outline-variant/20 flex items-center gap-2.5">
+                <img src="logo.png" alt="PaperTrack Logo" class="w-8 h-8 object-contain">
+                <span class="font-bold text-on-background font-outfit text-md">PaperTrack Admin</span>
+            </div>
+
+            <!-- Nav Links -->
+            <nav id="navLinks" class="flex-grow p-3 space-y-1.5 overflow-y-auto max-h-[calc(100vh-140px)]">
+                <a href="#/dashboard" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium transition text-on-surface-variant hover:text-on-surface" data-page="dashboard">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#/attendance-marking" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium transition text-on-surface-variant hover:text-on-surface" data-page="attendance-marking">
+                    <i data-lucide="user-check" class="w-4 h-4 text-primary"></i>
+                    <span class="text-primary font-semibold">Attendance Marking</span>
+                </a>
+                <div class="h-px bg-outline-variant/20 my-2"></div>
+                <div class="text-[10px] font-semibold text-on-surface-variant uppercase px-3 mb-1">Master Data</div>
+                <a href="#/al-years" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="al-years">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                    <span>A/L Years / Batches</span>
+                </a>
+                <a href="#/paper-categories" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="paper-categories">
+                    <i data-lucide="folder" class="w-3.5 h-3.5"></i>
+                    <span>Paper Categories</span>
+                </a>
+                <a href="#/paper-items" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="paper-items">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                    <span>Paper Items</span>
+                </a>
+                <a href="#/paper-sessions" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="paper-sessions">
+                    <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                    <span>Active Paper Sessions</span>
+                </a>
+                <div class="h-px bg-outline-variant/20 my-2"></div>
+                <div class="text-[10px] font-semibold text-on-surface-variant uppercase px-3 mb-1">Students</div>
+                <a href="#/students" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="students">
+                    <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                    <span>Student Accounts</span>
+                </a>
+                <a href="#/profile-requests" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="profile-requests">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                    <span>Profile Update Requests</span>
+                    <span id="badgePendingRequests" class="hidden ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-black">0</span>
+                </a>
+                <a href="#/deleted-students" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="deleted-students">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Deleted Students</span>
+                </a>
+                <div class="h-px bg-outline-variant/20 my-2"></div>
+                <div class="text-[10px] font-semibold text-on-surface-variant uppercase px-3 mb-1">Reports & Logs</div>
+                <a href="#/reports" class="nav-item flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="reports">
+                    <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+                    <span>Report Builder</span>
+                </a>
+                <a href="#/activity-logs" class="nav-item super-admin-only flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="activity-logs">
+                    <i data-lucide="history" class="w-3.5 h-3.5"></i>
+                    <span>Audit / Activity Logs</span>
+                </a>
+                <div class="h-px bg-outline-variant/20 my-2"></div>
+                <div class="text-[10px] font-semibold text-on-surface-variant uppercase px-3 mb-1">System</div>
+                <a href="#/admin-users" class="nav-item super-admin-only flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="admin-users" style="display: none;">
+                    <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                    <span>Admin Users</span>
+                </a>
+                <a href="#/settings" class="nav-item super-admin-only flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="settings">
+                    <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+                    <span>System Settings</span>
+                </a>
+                <a href="#/backup" class="nav-item super-admin-only flex items-center gap-3 px-3 py-2 rounded-full text-xs font-medium transition text-on-surface-variant hover:text-on-surface" data-page="backup">
+                    <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                    <span>Backup & Restore</span>
+                </a>
+            </nav>
+
+            <!-- Admin Profile Footer in Sidebar -->
+            <div class="p-4 border-t border-outline-variant/20 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-bold text-xs" id="sidebarAdminInitials">A</div>
+                    <div>
+                        <div class="text-xs font-semibold text-on-surface leading-none" id="sidebarAdminName">Admin Name</div>
+                        <div class="text-[9px] text-on-surface-variant uppercase tracking-wide mt-0.5" id="sidebarAdminRole">Role</div>
+                    </div>
+                </div>
+                <button id="adminLogoutBtn" class="p-1.5 text-on-surface-variant hover:text-red-400 rounded-lg hover:bg-surface-variant/30 transition" title="Logout">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Wrapper -->
+        <div class="flex-grow flex flex-col min-w-0">
+            <!-- Top bar -->
+            <header class="h-14 border-b border-outline-variant/20 bg-background/80 backdrop-blur px-4 md:px-6 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <!-- Logo visible on mobile only -->
+                    <img src="logo.png" alt="PaperTrack" class="md:hidden w-7 h-7 object-contain">
+                    <h2 class="text-sm font-semibold text-on-surface font-outfit" id="currentViewTitle">Dashboard</h2>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 bg-surface-variant/20 border border-outline-variant rounded-full px-3 py-1 text-xs">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-on-surface-variant" id="topBarActiveSessionCount">Active: 0</span>
+                    </div>
+                    <!-- Mobile logout button -->
+                    <button id="adminLogoutBtnMobile" class="md:hidden p-1.5 text-on-surface-variant hover:text-red-400 rounded-lg hover:bg-surface-variant/30 transition" title="Logout">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dynamic View Containers -->
+            <main class="flex-grow p-4 md:p-6 overflow-y-auto max-h-[calc(100vh-56px)]">
+                
+                <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+                <div id="view-dashboard" class="view-panel space-y-6">
+                    <!-- Summary Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dashboardStatsContainer">
+                        <!-- Filled by JS -->
+                    </div>
+
+                    <!-- Alerts Area -->
+                    <div id="dashboardAlertsContainer" class="space-y-3">
+                        <!-- Filled by JS -->
+                    </div>
+
+                    <!-- Mid section split -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Left: Today's papers progress -->
+                        <div class="lg:col-span-1 bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 space-y-4">
+                            <h3 class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Today's Sessions Status</h3>
+                            <div class="space-y-3" id="dashboardTodaySessionsProgress">
+                                <!-- Filled by JS -->
+                            </div>
+                        </div>
+
+                        <!-- Right: Recently marked students -->
+                        <div class="lg:col-span-2 bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Recently Marked Papers</h3>
+                                <a href="#/attendance-marking" class="text-xs text-primary hover:opacity-80 font-medium">Go to Attendance &rarr;</a>
+                            </div>
+                            <div class="overflow-x-auto rounded-xl border border-outline-variant/30 bg-surface-variant/10">
+                                <table class="w-full text-left text-xs border-collapse">
+                                    <thead>
+                                        <tr class="text-on-surface-variant font-semibold border-b border-outline-variant/30">
+                                            <th class="px-4 py-2.5">Time</th>
+                                            <th class="px-4 py-2.5">Class ID</th>
+                                            <th class="px-4 py-2.5">Student Name</th>
+                                            <th class="px-4 py-2.5">Paper Item</th>
+                                            <th class="px-4 py-2.5 text-right">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashboardRecentMarksBody" class="divide-y divide-outline-variant/20">
+                                        <!-- Filled by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 2: A/L YEARS ==================== -->
+                <div id="view-al-years" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-on-background">A/L Years & Batches</h3>
+                            <p class="text-xs text-on-surface-variant">Configure study years and status details</p>
+                        </div>
+                        <button id="btnCreateAlYear" class="px-4 py-2 text-xs font-semibold bg-primary hover:opacity-90 rounded-full text-on-primary shadow transition duration-150 flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Add A/L Year
+                        </button>
+                    </div>
+
+                    <!-- Create/Edit Inline form container -->
+                    <div id="alYearFormContainer" class="hidden bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 max-w-lg">
+                        <h4 class="text-sm font-bold text-on-surface mb-4" id="alYearFormTitle">Add A/L Year</h4>
+                        <form id="alYearForm" class="space-y-4">
+                            <input type="hidden" id="alYearIdInput">
+                            <div>
+                                <label for="alYearName" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wide mb-1">Display Name (e.g. 2026 A/L)</label>
+                                <input type="text" id="alYearName" required class="w-full px-3 py-2 rounded-lg bg-surface-variant/20 border border-outline-variant text-xs text-on-surface placeholder-on-surface-variant/60" placeholder="e.g. 2026 A/L">
+                            </div>
+                            <div>
+                                <label for="alYearExamYear" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wide mb-1">Exam Year (e.g. 2026)</label>
+                                <input type="number" id="alYearExamYear" required class="w-full px-3 py-2 rounded-lg bg-surface-variant/20 border border-outline-variant text-xs text-on-surface placeholder-on-surface-variant/60" placeholder="2026">
+                            </div>
+                            <div>
+                                <label for="alYearStatus" class="block text-xs font-semibold text-on-surface-variant uppercase tracking-wide mb-1">Status</label>
+                                <select id="alYearStatus" required class="w-full px-3 py-2 rounded-lg bg-surface-variant/20 border border-outline-variant text-xs text-on-surface">
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                            <div class="flex gap-2.5 pt-2">
+                                <button type="submit" class="px-4 py-2 text-xs font-semibold bg-primary hover:opacity-90 text-on-primary rounded-full transition">Save</button>
+                                <button type="button" id="btnCancelAlYearForm" class="px-4 py-2 text-xs font-semibold bg-surface-variant/30 hover:bg-surface-variant/50 text-on-surface-variant rounded-full transition">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- List table -->
+                    <div class="bg-surface-variant/20 border border-outline-variant/30 rounded-2xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="text-on-surface-variant font-semibold border-b border-outline-variant/30">
+                                    <th class="px-6 py-3">Display Name</th>
+                                    <th class="px-6 py-3">Exam Year</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alYearsTableBody" class="divide-y divide-outline-variant/20">
+                                <!-- Loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 3: PAPER CATEGORIES ==================== -->
+                <div id="view-paper-categories" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-on-background">Paper Categories</h3>
+                            <p class="text-xs text-on-surface-variant">Manage paper groupings and auto-generate numbers</p>
+                        </div>
+                        <button id="btnCreateCategory" class="px-4 py-2 text-xs font-semibold bg-primary hover:opacity-90 rounded-full text-on-primary shadow transition duration-150 flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Add Category
+                        </button>
+                    </div>
+
+                    <!-- Inline Form -->
+                    <div id="categoryFormContainer" class="hidden bg-neutral-900 border border-neutral-800 rounded-xl p-5 max-w-lg">
+                        <h4 class="text-sm font-bold text-white mb-4" id="categoryFormTitle">Add Paper Category</h4>
+                        <form id="categoryForm" class="space-y-4">
+                            <input type="hidden" id="categoryIdInput">
+                            <div>
+                                <label for="categoryAlYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">A/L Year</label>
+                                <select id="categoryAlYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <!-- Populated by JS -->
+                                </select>
+                            </div>
+                            <div>
+                                <label for="categoryName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Category Name (e.g. Black Paper)</label>
+                                <input type="text" id="categoryName" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white placeholder-neutral-700" placeholder="e.g. Black Paper">
+                            </div>
+                            <div id="categoryTotalPapersGroup">
+                                <label for="categoryTotalPapers" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Total Paper Count (1 to 100)</label>
+                                <input type="number" id="categoryTotalPapers" min="1" max="100" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white placeholder-neutral-700" placeholder="e.g. 30">
+                                <span class="text-[10px] text-neutral-500 mt-1 block">Important: Once created, paper numbers will automatically generate (e.g. Black Paper 01 ... 30)</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="categoryYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Paper Year</label>
+                                    <input type="number" id="categoryYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white" placeholder="2026">
+                                </div>
+                                <div>
+                                    <label for="categoryMonth" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Paper Month</label>
+                                    <select id="categoryMonth" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <option value="1">January</option>
+                                        <option value="2">February</option>
+                                        <option value="3">March</option>
+                                        <option value="4">April</option>
+                                        <option value="5">May</option>
+                                        <option value="6">June</option>
+                                        <option value="7">July</option>
+                                        <option value="8">August</option>
+                                        <option value="9">September</option>
+                                        <option value="10">October</option>
+                                        <option value="11">November</option>
+                                        <option value="12">December</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="categoryDay" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Paper Day (Optional)</label>
+                                <input type="number" id="categoryDay" min="1" max="31" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white placeholder-neutral-700" placeholder="e.g. 15">
+                            </div>
+                            <div>
+                                <label for="categoryStatus" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Status</label>
+                                <select id="categoryStatus" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </div>
+                            <div class="flex gap-2.5 pt-2">
+                                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition">Save & Generate</button>
+                                <button type="button" id="btnCancelCategoryForm" class="px-3.5 py-1.5 text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                    <th class="px-6 py-3">A/L Year</th>
+                                    <th class="px-6 py-3">Category Name</th>
+                                    <th class="px-6 py-3">Target Date</th>
+                                    <th class="px-6 py-3">Paper Count</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="categoriesTableBody" class="divide-y divide-neutral-950">
+                                <!-- Loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 4: PAPER ITEMS ==================== -->
+                <div id="view-paper-items" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-white">Paper Items / Numbers</h3>
+                            <p class="text-xs text-neutral-400">Configure target months, custom names and archive specific papers</p>
+                        </div>
+                        <!-- Filters -->
+                        <div class="flex items-center gap-2">
+                            <select id="filterItemAlYear" class="px-3 py-1.5 bg-neutral-900 border border-neutral-800 rounded-lg text-xs text-white">
+                                <option value="">All A/L Years</option>
+                            </select>
+                            <select id="filterItemCategory" class="px-3 py-1.5 bg-neutral-900 border border-neutral-800 rounded-lg text-xs text-white">
+                                <option value="">All Categories</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Edit Item Inline Form (Small box) -->
+                    <div id="paperItemFormContainer" class="hidden bg-neutral-900 border border-neutral-800 rounded-xl p-5 max-w-lg">
+                        <h4 class="text-sm font-bold text-white mb-4">Edit Paper Item Details</h4>
+                        <form id="paperItemForm" class="space-y-4">
+                            <input type="hidden" id="paperItemIdInput">
+                            <div>
+                                <label for="paperItemName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Display Name</label>
+                                <input type="text" id="paperItemName" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="paperItemYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Year</label>
+                                    <input type="number" id="paperItemYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                </div>
+                                <div>
+                                    <label for="paperItemMonth" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Month</label>
+                                    <select id="paperItemMonth" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <option value="1">January</option>
+                                        <option value="2">February</option>
+                                        <option value="3">March</option>
+                                        <option value="4">April</option>
+                                        <option value="5">May</option>
+                                        <option value="6">June</option>
+                                        <option value="7">July</option>
+                                        <option value="8">August</option>
+                                        <option value="9">September</option>
+                                        <option value="10">October</option>
+                                        <option value="11">November</option>
+                                        <option value="12">December</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="paperItemDay" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Day (Optional)</label>
+                                <input type="number" id="paperItemDay" min="1" max="31" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="paperItemStatus" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Status</label>
+                                <select id="paperItemStatus" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                    <option value="archived">Archived (Reports only)</option>
+                                </select>
+                            </div>
+                            <div class="flex gap-2.5 pt-2">
+                                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition">Save Changes</button>
+                                <button type="button" id="btnCancelPaperItemForm" class="px-3.5 py-1.5 text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- List Table -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                    <th class="px-6 py-3">Category</th>
+                                    <th class="px-6 py-3">Paper No.</th>
+                                    <th class="px-6 py-3">Display Name</th>
+                                    <th class="px-6 py-3">Report Group Month</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paperItemsTableBody" class="divide-y divide-neutral-950">
+                                <!-- Dynamically loaded -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 5: PAPER SESSIONS ==================== -->
+                <div id="view-paper-sessions" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-white">Active Paper Sessions</h3>
+                            <p class="text-xs text-neutral-400">Configure which papers are currently open for marking today</p>
+                        </div>
+                        <button id="btnCreateSession" class="px-3.5 py-1.5 text-xs font-semibold bg-brand-500 hover:bg-brand-600 rounded-lg text-white shadow transition duration-150 flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Create Paper Session
+                        </button>
+                    </div>
+
+                    <!-- Inline Form -->
+                    <div id="sessionFormContainer" class="hidden bg-neutral-900 border border-neutral-800 rounded-xl p-5 max-w-lg">
+                        <h4 class="text-sm font-bold text-white mb-4" id="sessionFormTitle">Create Active Paper Session</h4>
+                        <form id="sessionForm" class="space-y-4">
+                            <input type="hidden" id="sessionIdInput">
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="sessionAlYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">A/L Year</label>
+                                    <select id="sessionAlYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <!-- JS -->
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="sessionCategory" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Category</label>
+                                    <select id="sessionCategory" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <option value="" disabled selected>Select category...</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="sessionPaperItem" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Paper Number / Item</label>
+                                <select id="sessionPaperItem" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="" disabled selected>Select paper item...</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="sessionDate" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Session Date</label>
+                                <input type="date" id="sessionDate" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="sessionStartTime" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Start Time (Optional)</label>
+                                    <input type="time" id="sessionStartTime" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                </div>
+                                <div>
+                                    <label for="sessionEndTime" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">End Time (Optional)</label>
+                                    <input type="time" id="sessionEndTime" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="checkbox" id="sessionAllowLateMarking" checked class="w-4 h-4 text-brand-500 bg-neutral-950 border-neutral-800 rounded focus:ring-brand-500">
+                                <label for="sessionAllowLateMarking" class="text-xs font-medium text-neutral-300">Allow Late Marking (ප්‍රමාද වී සලකුණු කිරීමට ඉඩ දෙන්න)</label>
+                            </div>
+                            <div>
+                                <label for="sessionStatus" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Session Status</label>
+                                <select id="sessionStatus" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="active">Active (Open for scanning)</option>
+                                    <option value="closed">Closed (Blocked for scanning)</option>
+                                    <option value="archived">Archived (Reports only)</option>
+                                </select>
+                            </div>
+                            <div class="flex gap-2.5 pt-2">
+                                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition">Create Session</button>
+                                <button type="button" id="btnCancelSessionForm" class="px-3.5 py-1.5 text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                    <th class="px-6 py-3">A/L Year</th>
+                                    <th class="px-6 py-3">Paper Details</th>
+                                    <th class="px-6 py-3">Session Date / Times</th>
+                                    <th class="px-6 py-3">Late Mark?</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sessionsTableBody" class="divide-y divide-neutral-950">
+                                <!-- JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 6: ATTENDANCE MARKING ==================== -->
+                <div id="view-attendance-marking" class="view-panel hidden space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        
+                        <!-- Left 2 Cols: Main Scanning & Student details card -->
+                        <div class="lg:col-span-2 space-y-6">
+                            
+                            <!-- Scanner Input Card -->
+                            <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-6 space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <h3 class="text-sm font-bold text-white font-outfit uppercase tracking-wider">Attendance Marking</h3>
+                                    <!-- QR Camera Toggle -->
+                                    <button id="btnToggleQR" class="px-3 py-1 bg-neutral-800 border border-neutral-700 text-neutral-300 hover:text-white rounded-lg text-xs flex items-center gap-1.5 transition">
+                                        <i data-lucide="aperture" class="w-4 h-4"></i> Scan with Camera (QR)
+                                    </button>
+                                </div>
+
+                                <!-- Camera scan container -->
+                                <div id="qrScannerWrapper" class="hidden border border-neutral-800 bg-neutral-950 rounded-xl p-4 flex flex-col items-center">
+                                    <div id="qrScannerReader" class="w-full max-w-sm rounded-lg overflow-hidden bg-black"></div>
+                                    <button id="btnStopQR" class="mt-3 px-3 py-1 bg-red-950 text-red-400 hover:bg-red-900 border border-red-900/40 rounded-lg text-xs">Stop Camera</button>
+                                </div>
+
+                                <form id="attendanceInputForm" class="flex gap-3">
+                                    <div class="relative flex-grow">
+                                        <span class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-neutral-500">
+                                            <i data-lucide="scan" class="w-5 h-5"></i>
+                                        </span>
+                                        <input type="text" id="attendanceClassIdInput" required autocomplete="off" class="w-full pl-11 pr-4 py-3 bg-neutral-950 border border-neutral-800 rounded-xl focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-md text-white placeholder-neutral-600 transition" placeholder="Scan QR/Barcode or Enter Class ID...">
+                                    </div>
+                                    <button type="submit" class="px-6 bg-brand-500 hover:bg-brand-600 text-white font-semibold rounded-xl text-sm transition">Enter</button>
+                                </form>
+
+                                <!-- Duplicate Attempt Message / Notifications -->
+                                <div id="markingMessageArea"></div>
+                            </div>
+
+                            <!-- Student Details Panel -->
+                            <div id="scannedStudentCard" class="hidden bg-neutral-900 border border-neutral-800 rounded-2xl p-6 space-y-6">
+                                <div class="flex items-center justify-between border-b border-neutral-800 pb-4">
+                                    <div class="flex items-center gap-4">
+                                        <div id="scannedStudentAvatar" class="w-14 h-14 rounded-xl bg-neutral-950 border border-neutral-800 flex items-center justify-center text-brand-500 font-bold text-lg font-outfit overflow-hidden">
+                                            S
+                                        </div>
+                                        <div>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <h4 id="scannedStudentName" class="text-lg font-bold text-white font-outfit">Student Name</h4>
+                                                <span id="scannedProfileStatus" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-800 text-neutral-400">Incomplete</span>
+                                            </div>
+                                            <div class="text-xs text-neutral-400 mt-0.5">
+                                                Class ID: <strong id="scannedClassId" class="text-white">--</strong> | Batch: <strong id="scannedAlYear" class="text-white">--</strong>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span id="scannedAccountStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800">Active</span>
+                                    </div>
+                                </div>
+
+                                <!-- Marking Buttons Flow -->
+                                <div class="space-y-4">
+                                    <div>
+                                        <h5 class="text-xs font-bold text-neutral-400 uppercase tracking-wider mb-2">A. Today's Active Papers</h5>
+                                        <div id="scannedTodaySessions" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <!-- Buttons for today's active sessions -->
+                                            <p class="text-xs text-neutral-500 italic py-2">No active sessions scheduled for this student's A/L Year today.</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="pt-2">
+                                        <h5 class="text-xs font-bold text-neutral-400 uppercase tracking-wider mb-2">B. Missed / Pending Active Papers</h5>
+                                        <div id="scannedMissedSessions" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <!-- Buttons for missed sessions -->
+                                            <p class="text-xs text-neutral-500 italic py-2">No missed papers found for this student.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right 1 Col: Recent Marks & Undo -->
+                        <div class="lg:col-span-1 bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4 flex flex-col max-h-[600px]">
+                            <div class="flex items-center justify-between border-b border-neutral-800 pb-3">
+                                <h3 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Today's Marks</h3>
+                                <button id="btnUndoLastMark" class="px-2.5 py-1 text-[10px] font-semibold bg-red-950 text-red-400 hover:bg-red-900 border border-red-900/40 rounded transition flex items-center gap-1">
+                                    <i data-lucide="undo" class="w-3 h-3"></i> Undo Last Mark
+                                </button>
+                            </div>
+                            
+                            <!-- List of last 10 marked records -->
+                            <div class="flex-grow overflow-y-auto space-y-2.5 pr-1" id="markingRecentList">
+                                <!-- Injected dynamically by JS -->
+                                <p class="text-xs text-neutral-600 italic text-center py-8">No papers marked yet in this session.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 7: STUDENTS ==================== -->
+                <div id="view-students" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-white">Student Accounts</h3>
+                            <p class="text-xs text-neutral-400">Search, edit details, view paper histories, and toggle edit access</p>
+                        </div>
+                        <button id="btnCreateStudent" class="px-3.5 py-1.5 text-xs font-semibold bg-brand-500 hover:bg-brand-600 rounded-lg text-white shadow transition flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Create Student Account
+                        </button>
+                    </div>
+
+                    <!-- Search Filters -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-4">
+                        <div class="relative sm:col-span-2">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500">
+                                <i data-lucide="search" class="w-4 h-4"></i>
+                            </span>
+                            <input type="text" id="searchStudentQuery" class="w-full pl-9 pr-4 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white placeholder-neutral-600 focus:border-brand-500 focus:ring-0 transition" placeholder="Search by Class ID, Name, Phone, Email, NIC...">
+                        </div>
+                        <div>
+                            <select id="searchStudentAlYear" class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white focus:border-brand-500 transition">
+                                <option value="">All A/L Years</option>
+                            </select>
+                        </div>
+                        <div>
+                            <select id="searchStudentProfileStatus" class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white focus:border-brand-500 transition">
+                                <option value="">All Profile Statuses</option>
+                                <option value="incomplete">Incomplete</option>
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Students Table -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                        <th class="px-6 py-3">Class ID</th>
+                                        <th class="px-6 py-3">Name</th>
+                                        <th class="px-6 py-3">Phone</th>
+                                        <th class="px-6 py-3">A/L Year</th>
+                                        <th class="px-6 py-3">Profile Status</th>
+                                        <th class="px-6 py-3">Edit Access?</th>
+                                        <th class="px-6 py-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="studentsTableBody" class="divide-y divide-neutral-950">
+                                    <!-- Dynamic -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 8: PROFILE REQUESTS ==================== -->
+                <div id="view-profile-requests" class="view-panel hidden space-y-6">
+                    <div>
+                        <h3 class="text-lg font-bold font-outfit text-white">Profile Update Requests</h3>
+                        <p class="text-xs text-neutral-400">Review, compare, and approve changes submitted by students</p>
+                    </div>
+
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                        <th class="px-6 py-3">Submitted At</th>
+                                        <th class="px-6 py-3">Class ID</th>
+                                        <th class="px-6 py-3">Current Name</th>
+                                        <th class="px-6 py-3">Requested Name</th>
+                                        <th class="px-6 py-3">Phone</th>
+                                        <th class="px-6 py-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="profileRequestsTableBody" class="divide-y divide-neutral-950">
+                                    <!-- JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 9: DELETED STUDENTS ==================== -->
+                <div id="view-deleted-students" class="view-panel hidden space-y-6">
+                    <div>
+                        <h3 class="text-lg font-bold font-outfit text-white">Deleted Student Accounts</h3>
+                        <p class="text-xs text-neutral-400">View soft-deleted students, see reasons, and restore them</p>
+                    </div>
+
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                        <th class="px-6 py-3">Class ID</th>
+                                        <th class="px-6 py-3">Name</th>
+                                        <th class="px-6 py-3">Deleted By</th>
+                                        <th class="px-6 py-3">Deleted At</th>
+                                        <th class="px-6 py-3">Delete Reason</th>
+                                        <th class="px-6 py-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="deletedStudentsTableBody" class="divide-y divide-neutral-950">
+                                    <!-- JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 10: REPORT BUILDER ==================== -->
+                <div id="view-reports" class="view-panel hidden space-y-6">
+                    
+                    <!-- Report Tabs -->
+                    <div class="flex border-b border-neutral-800">
+                        <button class="report-tab px-4 py-2 text-xs font-semibold border-b-2 border-brand-500 text-white" data-tab="custom">Custom Paper Report</button>
+                        <button class="report-tab px-4 py-2 text-xs font-semibold border-b-2 border-transparent text-neutral-400 hover:text-white" data-tab="missing">Missing Papers Report</button>
+                        <button class="report-tab px-4 py-2 text-xs font-semibold border-b-2 border-transparent text-neutral-400 hover:text-white" data-tab="paper-wise">Paper-Wise Report</button>
+                    </div>
+
+                    <!-- TAB 1: CUSTOM PAPER MATRIX REPORT -->
+                    <div id="tab-report-custom" class="report-tab-panel space-y-6">
+                        <!-- Filters panel -->
+                        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-5">
+                            
+                            <!-- Template Selector -->
+                            <div class="flex items-center justify-between border-b border-neutral-800 pb-3 flex-wrap gap-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-neutral-400">Report Presets & Templates</h4>
+                                <div class="flex items-center gap-2">
+                                    <select id="reportTemplateSelect" class="px-3 py-1 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                        <option value="">-- Load Saved Template --</option>
+                                    </select>
+                                    <button id="btnDeleteTemplate" class="hidden px-2.5 py-1 text-xs text-red-400 bg-red-950 border border-red-900/40 rounded hover:bg-red-900">Delete</button>
+                                </div>
+                            </div>
+
+                            <form id="customReportForm" class="space-y-5">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div>
+                                        <label for="reportAlYear" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">1. Select A/L Year</label>
+                                        <select id="reportAlYear" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white focus:border-brand-500">
+                                            <!-- JS -->
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="reportCategory" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">2. Select Paper Category</label>
+                                        <select id="reportCategory" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white focus:border-brand-500">
+                                            <option value="" disabled selected>Select category...</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="reportType" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">4. Report Type</label>
+                                        <select id="reportType" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white focus:border-brand-500">
+                                            <option value="all">All Records (සියලු සදහන්)</option>
+                                            <option value="wrote_only">Wrote in Class Only (පන්තියේදී ලිවීය)</option>
+                                            <option value="home_only">Took Home Only (නිවසට රැගෙන ගියේය)</option>
+                                            <option value="missing_only">Missing Only (ප්‍රශ්න පත්‍ර නොලිවූ)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Step 3: Paper items select, grouped by Month -->
+                                <div>
+                                    <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+                                        <label class="block text-xs font-semibold text-neutral-300 uppercase">3. Select Paper Numbers</label>
+                                        <div class="flex gap-2">
+                                            <button type="button" id="btnSelectAllPapers" class="px-2 py-0.5 text-[10px] bg-neutral-800 text-neutral-300 hover:text-white rounded border border-neutral-700">Select All</button>
+                                            <button type="button" id="btnClearAllPapers" class="px-2 py-0.5 text-[10px] bg-neutral-800 text-neutral-300 hover:text-white rounded border border-neutral-700">Clear All</button>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Monthly checkbox container -->
+                                    <div id="reportPaperCheckboxes" class="border border-neutral-800 bg-neutral-950 rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-h-[300px] overflow-y-auto">
+                                        <!-- Dynamically injected grouped by month -->
+                                        <p class="text-xs text-neutral-600 italic col-span-full text-center">Select A/L Year and Category to view papers.</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between flex-wrap gap-3 pt-2">
+                                    <div class="flex items-center gap-2">
+                                        <input type="checkbox" id="reportIncludeVoided" class="w-4 h-4 text-brand-500 bg-neutral-950 border-neutral-800 rounded focus:ring-brand-500">
+                                        <label for="reportIncludeVoided" class="text-xs text-neutral-300">Include voided records</label>
+                                    </div>
+                                    
+                                    <div class="flex gap-2">
+                                        <button type="button" id="btnSaveTemplate" class="px-4 py-2 text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-lg border border-neutral-700 transition">Save Filter Template</button>
+                                        <button type="submit" class="px-5 py-2 text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white rounded-lg transition flex items-center gap-1.5">
+                                            <i data-lucide="line-chart" class="w-4 h-4"></i> Generate Report
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: MISSING PAPERS REPORT -->
+                    <div id="tab-report-missing" class="report-tab-panel hidden space-y-6">
+                        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
+                            <form id="missingReportForm" class="space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label for="missingReportAlYear" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">A/L Year</label>
+                                        <select id="missingReportAlYear" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                            <!-- JS -->
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="missingReportCategory" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">Paper Category</label>
+                                        <select id="missingReportCategory" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                            <option value="" disabled selected>Select category...</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between mb-2">
+                                        <label class="block text-xs font-semibold text-neutral-300 uppercase">Select Papers to Check Missing</label>
+                                    </div>
+                                    <div id="missingReportPaperCheckboxes" class="border border-neutral-800 bg-neutral-950 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 max-h-[200px] overflow-y-auto">
+                                        <p class="text-xs text-neutral-600 italic col-span-full text-center">Select A/L Year and Category first.</p>
+                                    </div>
+                                </div>
+                                <div class="flex justify-end pt-2">
+                                    <button type="submit" class="px-5 py-2 text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white rounded-lg transition">Generate Missing Report</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: PAPER-WISE REPORT -->
+                    <div id="tab-report-paper-wise" class="report-tab-panel hidden space-y-6">
+                        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
+                            <form id="paperWiseReportForm" class="space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div>
+                                        <label for="paperWiseAlYear" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">A/L Year</label>
+                                        <select id="paperWiseAlYear" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                            <!-- JS -->
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="paperWiseCategory" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">Category</label>
+                                        <select id="paperWiseCategory" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                            <option value="" disabled selected>Select category...</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="paperWiseItem" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">Paper Number / Item</label>
+                                        <select id="paperWiseItem" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white">
+                                            <option value="" disabled selected>Select paper...</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="flex justify-end pt-2">
+                                    <button type="submit" class="px-5 py-2 text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white rounded-lg transition">Generate Paper-Wise Report</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- REPORT OUTPUT WORKSPACE -->
+                    <div id="reportOutputCard" class="hidden bg-neutral-900 border border-neutral-800 rounded-2xl p-6 space-y-6">
+                        
+                        <!-- Top Summary Cards and Details -->
+                        <div class="flex items-start justify-between flex-wrap gap-4 border-b border-neutral-800 pb-5">
+                            <div>
+                                <h3 class="text-lg font-bold font-outfit text-white" id="reportOutputTitle">Report Output</h3>
+                                <p class="text-xs text-neutral-400" id="reportOutputMeta">Details regarding filters...</p>
+                            </div>
+                            
+                            <!-- Export Tools -->
+                            <div class="flex items-center gap-2 flex-wrap" id="reportExportButtons">
+                                <button id="btnExportExcel" class="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-300 hover:text-white rounded-lg border border-neutral-700 flex items-center gap-1">
+                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-500"></i> Excel
+                                </button>
+                                <button id="btnExportPDF" class="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-300 hover:text-white rounded-lg border border-neutral-700 flex items-center gap-1">
+                                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-red-500"></i> PDF
+                                </button>
+                                <button id="btnExportCSV" class="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-300 hover:text-white rounded-lg border border-neutral-700 flex items-center gap-1">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
+                                </button>
+                                <button id="btnPrintReport" class="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs text-neutral-300 hover:text-white rounded-lg border border-neutral-700 flex items-center gap-1">
+                                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print
+                                </button>
+                                
+                                <!-- Compact/PDF Mode Options -->
+                                <select id="exportPdfSize" class="px-2 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-white">
+                                    <option value="a4_portrait">A4 Portrait</option>
+                                    <option value="a4_landscape" selected>A4 Landscape</option>
+                                    <option value="a3_landscape">A3 Landscape</option>
+                                </select>
+                                <select id="exportPdfDensity" class="px-2 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-white">
+                                    <option value="normal">Normal Layout</option>
+                                    <option value="compact">Compact Mode</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Warnings for columns count -->
+                        <div id="largeColumnsWarning" class="hidden p-3.5 bg-amber-950/40 border border-amber-900/50 rounded-xl text-amber-400 text-xs flex items-center gap-2">
+                            <i data-lucide="info" class="w-4 h-4"></i>
+                            <span>You selected many paper columns (more than 10). Excel export is recommended for better readability.</span>
+                        </div>
+
+                        <!-- Summary Cards Container -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3" id="reportSummaryCards">
+                            <!-- JS -->
+                        </div>
+
+                        <!-- Data table display -->
+                        <div class="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-950" style="max-height: 500px;">
+                            <!-- Matrix or List table -->
+                            <table class="w-full text-left text-xs border-collapse whitespace-nowrap" id="reportMainTable">
+                                <!-- JS -->
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 11: ACTIVITY LOGS ==================== -->
+                <div id="view-activity-logs" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-white">Admin Activity / Audit Logs</h3>
+                            <p class="text-xs text-neutral-400">Track and review critical administrative events</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <select id="filterLogModule" class="px-3 py-1.5 bg-neutral-900 border border-neutral-800 rounded-lg text-xs text-white">
+                                <option value="">All Modules</option>
+                                <option value="auth">Auth</option>
+                                <option value="student">Student</option>
+                                <option value="attendance">Attendance</option>
+                                <option value="master_data">Master Data</option>
+                                <option value="system">System</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                    <th class="px-6 py-3">Timestamp</th>
+                                    <th class="px-6 py-3">Admin</th>
+                                    <th class="px-6 py-3">Action</th>
+                                    <th class="px-6 py-3">Module</th>
+                                    <th class="px-6 py-3">Target ID</th>
+                                    <th class="px-6 py-3">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activityLogsTableBody" class="divide-y divide-neutral-950">
+                                <!-- JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 12: ADMIN USERS (SUPER ADMIN) ==================== -->
+                <div id="view-admin-users" class="view-panel hidden space-y-6">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold font-outfit text-white">Admin User Accounts</h3>
+                            <p class="text-xs text-neutral-400">Create, edit, and configure roles of administrators (Super Admin only)</p>
+                        </div>
+                        <button id="btnCreateAdmin" class="px-3.5 py-1.5 text-xs font-semibold bg-brand-500 hover:bg-brand-600 rounded-lg text-white shadow transition flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Add Admin User
+                        </button>
+                    </div>
+
+                    <!-- Form -->
+                    <div id="adminUserFormContainer" class="hidden bg-neutral-900 border border-neutral-800 rounded-xl p-5 max-w-lg">
+                        <h4 class="text-sm font-bold text-white mb-4" id="adminUserFormTitle">Create Admin User</h4>
+                        <form id="adminUserForm" class="space-y-4">
+                            <input type="hidden" id="adminUserIdInput">
+                            <div>
+                                <label for="adminUserName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Full Name</label>
+                                <input type="text" id="adminUserName" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white" placeholder="e.g. Nimal Perera">
+                            </div>
+                            <div>
+                                <label for="adminUserEmail" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Email Address</label>
+                                <input type="email" id="adminUserEmail" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white" placeholder="e.g. nimal@example.com">
+                            </div>
+                            <div>
+                                <label for="adminUserPassword" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1" id="adminUserPasswordLabel">Password</label>
+                                <input type="password" id="adminUserPassword" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white" placeholder="••••••••">
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label for="adminUserRole" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Role</label>
+                                    <select id="adminUserRole" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <option value="admin">Admin / Instructor</option>
+                                        <option value="super_admin">Super Admin</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="adminUserStatus" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Status</label>
+                                    <select id="adminUserStatus" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                        <option value="active">Active</option>
+                                        <option value="disabled">Disabled</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex gap-2.5 pt-2">
+                                <button type="submit" class="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition">Save User</button>
+                                <button type="button" id="btnCancelAdminUserForm" class="px-3.5 py-1.5 text-xs font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-950 text-neutral-400 font-semibold border-b border-neutral-800">
+                                    <th class="px-6 py-3">Name</th>
+                                    <th class="px-6 py-3">Email</th>
+                                    <th class="px-6 py-3">Role</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminUsersTableBody" class="divide-y divide-neutral-950">
+                                <!-- JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 13: SETTINGS ==================== -->
+                <div id="view-settings" class="view-panel hidden space-y-6 max-w-2xl">
+                    <div>
+                        <h3 class="text-lg font-bold font-outfit text-white">System Settings</h3>
+                        <p class="text-xs text-neutral-400">Configure global application attributes</p>
+                    </div>
+
+                    <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
+                        <form id="settingsForm" class="space-y-4">
+                            <div>
+                                <label for="settingClassName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Class / Institute Name</label>
+                                <input type="text" id="settingClassName" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="settingAllowSelfReg" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Student Self Registration</label>
+                                <select id="settingAllowSelfReg" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="true">Allowed (Create account on login check)</option>
+                                    <option value="false">Disabled (Must be pre-registered by admin)</option>
+                                </select>
+                            </div>
+                            <div class="flex justify-end pt-2">
+                                <button type="submit" class="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition">Save Settings</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Security Keys (Passkeys) -->
+                    <div class="bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h4 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="fingerprint" class="w-4 h-4 text-blue-400"></i> Security Keys (Passkeys)</h4>
+                                <p class="text-xs text-on-surface-variant mt-1">Manage passwordless sign-in methods for your account.</p>
+                            </div>
+                            <button id="btnAddPasskey" class="px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 rounded-full text-white transition flex items-center gap-1.5">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Add Passkey
+                            </button>
+                        </div>
+                        <div id="passkeyList" class="space-y-2">
+                            <p class="text-xs text-on-surface-variant/60 italic text-center py-2">No passkeys registered.</p>
+                            <!-- Passkeys will be listed here by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Two-Factor Authentication -->
+                    <div class="bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h4 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 text-emerald-400"></i> Two-Factor Authentication</h4>
+                                <p class="text-xs text-on-surface-variant mt-1">Add an extra layer of security using an authenticator app.</p>
+                            </div>
+                        </div>
+                        <div id="twoFactorStatus">
+                            <!-- Disabled State -->
+                            <div id="twoFactorDisabled" class="flex items-center justify-between p-3 bg-surface-variant/20 border border-outline-variant/30 rounded-xl">
+                                <span class="text-xs text-on-surface-variant">2FA is currently disabled.</span>
+                                <button id="btnEnable2FA" class="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 rounded-full text-white transition">Enable</button>
+                            </div>
+                            <!-- Enabled State (to be added by JS) -->
+                            <div id="twoFactorEnabled" class="hidden p-3 bg-emerald-950/30 border border-emerald-800/40 rounded-xl space-y-3">
+                                <p class="text-xs text-emerald-400">Two-factor authentication is enabled.</p>
+                                <button id="btnViewRecoveryCodes" class="text-xs text-blue-400 hover:underline">View Recovery Codes</button>
+                                <button id="btnDisable2FA" class="px-4 py-2 text-xs font-semibold bg-red-950 hover:bg-red-900 border border-red-900/40 text-red-400 rounded-full transition">Disable 2FA</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Student Portal Access Link & QR -->
+                    <div class="bg-surface-variant/20 border border-outline-variant/30 rounded-2xl p-5 space-y-4">
+                        <h4 class="text-sm font-bold text-white flex items-center gap-2"><i data-lucide="link" class="w-4 h-4 text-cyan-400"></i> Student Portal Access</h4>
+                        <p class="text-xs text-on-surface-variant mt-1">Share this link or QR code with students to access their portal.</p>
+                        
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="studentPortalLink" readonly class="w-full px-3 py-2 rounded-lg bg-surface-variant/20 border border-outline-variant text-xs text-on-surface-variant/80">
+                            <button id="btnCopyPortalLink" class="px-3 py-2 text-xs font-semibold bg-surface-variant/30 hover:bg-surface-variant/50 text-on-surface-variant rounded-lg transition flex-shrink-0">Copy</button>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row items-center gap-4 pt-4 border-t border-outline-variant/20">
+                            <div class="p-2 bg-white rounded-lg">
+                                <canvas id="studentPortalQR"></canvas>
+                            </div>
+                            <div class="flex-grow space-y-2 text-center sm:text-left">
+                                <p class="text-xs text-on-surface-variant">Scan this QR code with a mobile device to open the student portal.</p>
+                                <button id="btnDownloadQR" class="px-3 py-1.5 text-xs font-semibold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 rounded-full border border-cyan-500/30 transition">Download QR</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== VIEW 14: BACKUP & RESTORE (SUPER ADMIN) ==================== -->
+                <div id="view-backup" class="view-panel hidden space-y-6 max-w-xl">
+                    <div>
+                        <h3 class="text-lg font-bold font-outfit text-white">Backup & Restore</h3>
+                        <p class="text-xs text-neutral-400">Export database tables or restore state from files (Super Admin only)</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Backup box -->
+                        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+                            <h4 class="text-xs font-bold text-white uppercase tracking-wider">Export Backups</h4>
+                            <p class="text-xs text-neutral-400">Export all records from the tables to a single JSON backup file.</p>
+                            <button id="btnExportBackup" class="w-full px-3 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="download" class="w-4 h-4"></i> Export Database JSON
+                            </button>
+                        </div>
+                        
+                        <!-- Restore box -->
+                        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+                            <h4 class="text-xs font-bold text-white uppercase tracking-wider">Restore Database</h4>
+                            <p class="text-xs text-neutral-400">Upload a previously exported JSON backup. Existing IDs will be updated.</p>
+                            <div class="space-y-2">
+                                <input type="file" id="restoreFileInput" accept=".json" class="text-xs text-neutral-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:bg-neutral-800 file:text-neutral-200">
+                                <button id="btnImportBackup" class="w-full px-3 py-2 text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white rounded-lg transition flex items-center justify-center gap-1.5 mt-2">
+                                    <i data-lucide="upload-cloud" class="w-4 h-4"></i> Restore from File
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- MODALS AND POPUPS                          -->
+    <!-- ========================================== -->
+
+    <!-- MODAL 1: STUDENT VIEW & EDIT DIALOG -->
+    <div id="studentDetailModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/80 flex items-center justify-center p-4">
+        <div class="max-w-3xl w-full bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-neutral-800 bg-neutral-950 flex items-center justify-between">
+                <div>
+                    <h3 class="text-md font-bold font-outfit text-white" id="studentModalTitle">Student Details</h3>
+                    <p class="text-xs text-neutral-400" id="studentModalMeta">Class ID: --</p>
+                </div>
+                <button class="modal-close-btn p-1 text-neutral-400 hover:text-white rounded hover:bg-neutral-800" data-modal="studentDetailModal">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Sub Navigation Tabs -->
+            <div class="flex border-b border-neutral-800 bg-neutral-950/40 px-4">
+                <button class="modal-tab px-4 py-2.5 text-xs font-semibold border-b-2 border-brand-500 text-white" data-tab="details">Details</button>
+                <button class="modal-tab px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-neutral-400 hover:text-white" data-tab="history">Paper History</button>
+                <button class="modal-tab px-4 py-2.5 text-xs font-semibold border-b-2 border-transparent text-neutral-400 hover:text-white" data-tab="corrections">Correction Logs</button>
+            </div>
+
+            <!-- Modal Content Area -->
+            <div class="flex-grow p-6 overflow-y-auto space-y-6" id="studentModalBody">
+                
+                <!-- TAB CONTENT: DETAILS FORM -->
+                <div id="student-tab-details" class="modal-tab-panel space-y-4">
+                    <form id="studentModalForm" class="space-y-4">
+                        <input type="hidden" id="modalStudentId">
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="modalClassId" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Class ID *</label>
+                                <input type="text" id="modalClassId" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="modalAlYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">A/L Year *</label>
+                                <select id="modalAlYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <!-- Populated by JS -->
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="modalName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Student Name</label>
+                                <input type="text" id="modalName" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="modalPhone" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Phone Number</label>
+                                <input type="text" id="modalPhone" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="modalEmail" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Email Address</label>
+                                <input type="email" id="modalEmail" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="modalNic" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">NIC</label>
+                                <input type="text" id="modalNic" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="modalBirthday" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Birthday</label>
+                                <input type="date" id="modalBirthday" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                            </div>
+                            <div>
+                                <label for="modalAccountStatus" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Account Status</label>
+                                <select id="modalAccountStatus" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                                    <option value="active">Active</option>
+                                    <option value="disabled">Disabled</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Profile Photo</label>
+                            <div class="flex items-center gap-3">
+                                <div id="modalPhotoPreview" class="w-14 h-14 rounded-lg bg-neutral-950 border border-neutral-800 flex items-center justify-center text-neutral-600 overflow-hidden">
+                                    <i data-lucide="image" class="w-5 h-5"></i>
+                                </div>
+                                <input type="file" id="modalPhotoInput" accept="image/*" class="text-xs text-neutral-400 file:py-1 file:px-2 file:rounded file:bg-neutral-800 file:text-neutral-200 hover:file:bg-neutral-700 file:border-0 file:cursor-pointer">
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-2 pt-4 border-t border-neutral-800">
+                            <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">Save Profile Details</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- TAB CONTENT: PAPER ATTENDANCE HISTORY -->
+                <div id="student-tab-history" class="modal-tab-panel hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Paper Record logs</h4>
+                        <div class="flex gap-2">
+                            <button id="btnModalStudentReport" class="px-2.5 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded flex items-center gap-1">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Export Report
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto border border-neutral-800 rounded-lg bg-neutral-950">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-900 text-neutral-400 border-b border-neutral-800 font-semibold">
+                                    <th class="px-4 py-2">Date/Time</th>
+                                    <th class="px-4 py-2">Category</th>
+                                    <th class="px-4 py-2">Paper Name</th>
+                                    <th class="px-4 py-2">Status</th>
+                                    <th class="px-4 py-2 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modalStudentHistoryBody" class="divide-y divide-neutral-900">
+                                <!-- Loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TAB CONTENT: CORRECTION LOGS -->
+                <div id="student-tab-corrections" class="modal-tab-panel hidden space-y-4">
+                    <h4 class="text-xs font-bold text-neutral-400 uppercase tracking-wider">Internal Correction logs</h4>
+                    <div class="overflow-x-auto border border-neutral-800 rounded-lg bg-neutral-950">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-neutral-900 text-neutral-400 border-b border-neutral-800 font-semibold">
+                                    <th class="px-4 py-2">Date</th>
+                                    <th class="px-4 py-2">Corrected By</th>
+                                    <th class="px-4 py-2">Field Changes</th>
+                                    <th class="px-4 py-2">Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modalStudentCorrectionsBody" class="divide-y divide-neutral-900">
+                                <!-- Loaded dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: ATTENDANCE CORRECTION FORM MODAL -->
+    <div id="correctionModal" class="hidden fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4">
+        <div class="max-w-md w-full bg-neutral-900 border border-neutral-800 p-6 rounded-2xl shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-neutral-800 pb-3">
+                <h4 class="text-sm font-bold text-white font-outfit flex items-center gap-1.5"><i data-lucide="edit-3" class="text-amber-500"></i> Correct Attendance Record</h4>
+                <button class="modal-close-btn p-1 text-neutral-400 hover:text-white rounded hover:bg-neutral-800" data-modal="correctionModal">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <form id="correctionForm" class="space-y-4">
+                <input type="hidden" id="correctionRecordId">
+                <input type="hidden" id="correctionStudentId">
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="correctAlYear" class="block text-[10px] font-semibold text-neutral-400 uppercase">A/L Year</label>
+                        <select id="correctAlYear" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                            <!-- JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="correctCategory" class="block text-[10px] font-semibold text-neutral-400 uppercase">Category</label>
+                        <select id="correctCategory" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                            <!-- JS -->
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="correctPaperItem" class="block text-[10px] font-semibold text-neutral-400 uppercase">Paper Item</label>
+                    <select id="correctPaperItem" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                        <!-- JS -->
+                    </select>
+                </div>
+
+                <div>
+                    <label for="correctStatus" class="block text-[10px] font-semibold text-neutral-400 uppercase">Status</label>
+                    <select id="correctStatus" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                        <option value="wrote_in_class">Wrote in Class (W)</option>
+                        <option value="took_home">Took Home (H)</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="correctMarkedDate" class="block text-[10px] font-semibold text-neutral-400 uppercase">Marked Date</label>
+                        <input type="date" id="correctMarkedDate" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                    </div>
+                    <div>
+                        <label for="correctMarkedTime" class="block text-[10px] font-semibold text-neutral-400 uppercase">Marked Time</label>
+                        <input type="time" id="correctMarkedTime" required class="w-full px-2 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="correctReason" class="block text-[10px] font-semibold text-neutral-400 uppercase mb-1">Correction Reason * (Required)</label>
+                    <textarea id="correctReason" required rows="2" class="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white placeholder-neutral-700" placeholder="e.g. Marked as Home by mistake, corrected status."></textarea>
+                </div>
+
+                <div class="flex justify-between gap-2.5 pt-3 border-t border-neutral-800">
+                    <button type="button" id="btnVoidRecord" class="px-3 py-1.5 bg-red-950 hover:bg-red-900 border border-red-900/40 text-red-400 text-xs font-semibold rounded-lg">Void Record (De-activate)</button>
+                    <div class="flex gap-2">
+                        <button type="submit" class="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition">Apply Edit</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: PROFILE REQUEST DIFF VIEW MODAL -->
+    <div id="profileRequestModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div class="max-w-2xl w-full bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-neutral-800 bg-neutral-950 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white font-outfit">Review Profile Update Request</h3>
+                <button class="modal-close-btn p-1 text-neutral-400 hover:text-white rounded hover:bg-neutral-800" data-modal="profileRequestModal">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <!-- Diff Table -->
+                <div class="border border-neutral-800 rounded-xl overflow-hidden bg-neutral-950">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-neutral-900 text-neutral-400 font-semibold border-b border-neutral-800">
+                                <th class="px-4 py-2">Field</th>
+                                <th class="px-4 py-2">Current Value</th>
+                                <th class="px-4 py-2">Requested Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="profileRequestDiffBody" class="divide-y divide-neutral-900">
+                            <!-- JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Action form -->
+                <form id="profileRequestActionForm" class="space-y-4">
+                    <input type="hidden" id="requestIdInput">
+                    <input type="hidden" id="requestStudentIdInput">
+                    <div>
+                        <label for="requestRejectionReason" class="block text-[10px] font-semibold text-neutral-400 uppercase mb-1">Rejection Reason (Only required if rejecting)</label>
+                        <textarea id="requestRejectionReason" rows="2" class="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded text-xs text-white placeholder-neutral-700" placeholder="State reason why request is rejected..."></textarea>
+                    </div>
+
+                    <div class="flex justify-end gap-2.5 pt-3 border-t border-neutral-800">
+                        <button type="button" id="btnRejectRequest" class="px-4 py-2 bg-red-950 hover:bg-red-905 text-red-400 text-xs font-semibold rounded-lg border border-red-900/40">Reject Request</button>
+                        <button type="button" id="btnApproveRequest" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg">Approve Request</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: ATTENDANCE SCAN NEW STUDENT FLOW POPUP -->
+    <div id="newStudentMarkingModal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 animate-fade-in">
+        <div class="max-w-md w-full bg-neutral-900 border border-neutral-800 p-6 rounded-2xl shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-neutral-800 pb-3">
+                <h4 class="text-sm font-bold text-white font-outfit flex items-center gap-1.5"><i data-lucide="user-plus" class="text-brand-500"></i> New Class ID Detected</h4>
+                <button class="modal-close-btn p-1 text-neutral-400 hover:text-white rounded hover:bg-neutral-800" data-modal="newStudentMarkingModal">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="bg-brand-500/10 border border-brand-500/20 p-3 rounded-lg text-brand-500 text-xs flex items-center gap-2">
+                <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+                <span>Class ID <strong id="newStudentMarkingClassId" class="text-white">--</strong> is not registered yet. Create account to continue marking.</span>
+            </div>
+
+            <form id="newStudentMarkingForm" class="space-y-4">
+                <input type="hidden" id="newStudentMarkingClassIdInput">
+                <div>
+                    <label for="newStudentMarkingAlYear" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">A/L Year * (Required)</label>
+                    <select id="newStudentMarkingAlYear" required class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white">
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+                <div>
+                    <label for="newStudentMarkingName" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wide mb-1">Student Name (Optional)</label>
+                    <input type="text" id="newStudentMarkingName" class="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white" placeholder="e.g. Kasun Perera">
+                </div>
+                <div class="flex justify-end gap-2.5 pt-3 border-t border-neutral-800">
+                    <button type="button" class="modal-close-btn px-3.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded-lg" data-modal="newStudentMarkingModal">Cancel</button>
+                    <button type="submit" class="px-4 py-1.5 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-lg">Create & Continue</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 5: SAVE REPORT TEMPLATE MODAL -->
+    <div id="saveTemplateModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div class="max-w-sm w-full bg-neutral-900 border border-neutral-800 p-6 rounded-2xl shadow-2xl space-y-4">
+            <h4 class="text-sm font-bold text-white font-outfit">Save Filter Preset Template</h4>
+            <form id="saveTemplateForm" class="space-y-4">
+                <div>
+                    <label for="templateName" class="block text-xs font-semibold text-neutral-300 uppercase mb-1">Template Name</label>
+                    <input type="text" id="templateName" required class="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-white" placeholder="e.g. 2026 A/L June Papers">
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="modal-close-btn px-3 py-1.5 bg-neutral-800 text-neutral-300 text-xs font-semibold rounded-lg" data-modal="saveTemplateModal">Cancel</button>
+                    <button type="submit" class="px-4 py-1.5 bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold rounded-lg">Save Preset</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 6: FORCE PASSWORD CHANGE MODAL -->
+    <div id="forcePasswordChangeModal" class="hidden fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-fade-in">
+        <div class="max-w-md w-full bg-surface p-8 rounded-3xl shadow-2xl space-y-5">
+            <div class="text-center">
+                <div class="inline-flex p-3 bg-brand-500/10 rounded-xl text-brand-500 mb-2">
+                    <i data-lucide="key-round" class="w-8 h-8"></i>
+                </div>
+                <h2 class="text-xl font-bold font-outfit text-white">Create a New Password</h2>
+                <p class="text-xs text-neutral-400 mt-1">For security, you must create a new password to continue.</p>
+            </div>
+
+            <div id="forcePasswordError" class="hidden p-3 bg-red-950/40 border border-red-900/50 rounded-xl text-red-400 text-xs"></div>
+
+            <form id="forcePasswordChangeForm" class="space-y-4">
+                <div>
+                    <label for="newPassword" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1.5">New Password</label>
+                    <input type="password" id="newPassword" required class="w-full px-3 py-2.5 rounded-xl bg-surface-variant/20 border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary text-sm text-on-surface" placeholder="Enter new secure password">
+                </div>
+                <div>
+                    <label for="confirmNewPassword" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1.5">Confirm New Password</label>
+                    <input type="password" id="confirmNewPassword" required class="w-full px-3 py-2.5 rounded-xl bg-surface-variant/20 border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary text-sm text-on-surface" placeholder="Confirm your new password">
+                </div>
+                <p class="text-[10px] text-neutral-500">Password must be at least 8 characters long, with numbers and symbols.</p>
+                <button type="submit" class="w-full bg-primary hover:opacity-90 text-on-primary font-semibold py-2.5 rounded-full text-sm flex items-center justify-center gap-2">
+                    <span>Set New Password & Continue</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== MOBILE BOTTOM NAVIGATION BAR ===== -->
+    <nav id="mobileBottomNav">
+        <a href="#/dashboard" class="mobile-nav-btn" data-page="dashboard">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Home</span>
+        </a>
+        <a href="#/attendance-marking" class="mobile-nav-btn" data-page="attendance-marking" style="color:#10b981;">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Mark</span>
+        </a>
+        <a href="#/students" class="mobile-nav-btn" data-page="students">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>
+            <span>Students</span>
+        </a>
+        <a href="#/reports" class="mobile-nav-btn" data-page="reports">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+            <span>Reports</span>
+        </a>
+        <button class="mobile-nav-btn" id="mobileMoreBtn">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"/></svg>
+            <span>More</span>
+        </button>
+    </nav>
+
+    <!-- Mobile More Drawer Backdrop -->
+    <div id="mobileDrawerBackdrop"></div>
+
+    <!-- Mobile More Drawer -->
+    <div id="mobileMoreDrawer">
+        <div class="flex items-center justify-between mb-3 pb-3 border-b border-neutral-800">
+            <div class="flex items-center gap-2">
+                <img src="logo.png" alt="" class="w-7 h-7 object-contain">
+                <span class="font-bold text-white font-outfit text-sm">PaperTrack</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-500 flex items-center justify-center font-bold text-xs" id="drawerAdminInitials">A</div>
+                <div>
+                    <div class="text-xs font-semibold text-white leading-none" id="drawerAdminName">Admin</div>
+                    <div class="text-[9px] text-neutral-500 uppercase" id="drawerAdminRole">Role</div>
+                </div>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <a href="#/paper-sessions" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-sessions">
+                <i data-lucide="clock" class="w-4 h-4 text-brand-500"></i> Sessions
+            </a>
+            <a href="#/al-years" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="al-years">
+                <i data-lucide="calendar" class="w-4 h-4 text-blue-500"></i> A/L Years
+            </a>
+            <a href="#/paper-categories" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-categories">
+                <i data-lucide="folder" class="w-4 h-4 text-yellow-500"></i> Categories
+            </a>
+            <a href="#/paper-items" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="paper-items">
+                <i data-lucide="file-text" class="w-4 h-4 text-purple-500"></i> Paper Items
+            </a>
+            <a href="#/profile-requests" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="profile-requests">
+                <i data-lucide="user-plus" class="w-4 h-4 text-amber-500"></i> Requests
+            </a>
+            <a href="#/activity-logs" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="activity-logs">
+                <i data-lucide="history" class="w-4 h-4 text-red-400"></i> Activity Logs
+            </a>
+            <a href="#/settings" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="settings">
+                <i data-lucide="settings" class="w-4 h-4 text-neutral-400"></i> Settings
+            </a>
+            <a href="#/admin-users" class="drawer-nav-item super-admin-only flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="admin-users">
+                <i data-lucide="lock" class="w-4 h-4 text-neutral-400"></i> Admins
+            </a>
+            <a href="#/deleted-students" class="drawer-nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="deleted-students">
+                <i data-lucide="trash-2" class="w-4 h-4 text-red-500"></i> Deleted
+            </a>
+            <a href="#/backup" class="drawer-nav-item super-admin-only flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-300" data-page="backup">
+                <i data-lucide="database" class="w-4 h-4 text-teal-500"></i> Backup
+            </a>
+        </div>
+        <div class="mt-3 pt-3 border-t border-neutral-800">
+            <p class="text-[10px] text-neutral-500 text-center">PaperTrack &copy; 2026 &mdash; Developed by <a href="https://dilnuka13.github.io/my/" target="_blank" class="text-brand-500 hover:underline">Isara Dilnuka</a></p>
+        </div>
+    </div>
+
+    <!-- Admin Logic script -->
+    <script type="module" src="admin.js"></script>
+    <script>
+    // Mobile More Drawer Logic
+    (function() {
+        const moreBtn = document.getElementById('mobileMoreBtn');
+        const drawer = document.getElementById('mobileMoreDrawer');
+        const backdrop = document.getElementById('mobileDrawerBackdrop');
+        function closeDrawer() {
+            drawer.classList.remove('open');
+            backdrop.classList.remove('open');
+        }
+        if (moreBtn) {
+            moreBtn.addEventListener('click', function() {
+                drawer.classList.toggle('open');
+                backdrop.classList.toggle('open');
+            });
+        }
+        if (backdrop) backdrop.addEventListener('click', closeDrawer);
+        // Navigate from drawer
+        document.querySelectorAll('.drawer-nav-item').forEach(function(el) {
+            el.addEventListener('click', function() {
+                closeDrawer();
+            });
+        });
+        // Sync mobile logout
+        const mobileLogoutBtn = document.getElementById('adminLogoutBtnMobile');
+        const desktopLogoutBtn = document.getElementById('adminLogoutBtn');
+        if (mobileLogoutBtn && desktopLogoutBtn) {
+            mobileLogoutBtn.addEventListener('click', function() {
+                desktopLogoutBtn.click();
+            });
+        }
+        // Sync drawer admin info from sidebar
+        function syncDrawerAdmin() {
+            const name = document.getElementById('sidebarAdminName');
+            const role = document.getElementById('sidebarAdminRole');
+            const initials = document.getElementById('sidebarAdminInitials');
+            if (name) document.getElementById('drawerAdminName').textContent = name.textContent;
+            if (role) document.getElementById('drawerAdminRole').textContent = role.textContent;
+            if (initials) document.getElementById('drawerAdminInitials').textContent = initials.textContent;
+        }
+        // Observe changes to sidebar admin info
+        const observer = new MutationObserver(syncDrawerAdmin);
+        const nameEl = document.getElementById('sidebarAdminName');
+        if (nameEl) observer.observe(nameEl, { childList: true, subtree: true, characterData: true });
+        // Also call once after load
+        window.addEventListener('load', syncDrawerAdmin);
+    })();
+
+    // PWA Service Worker Registration
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/service-worker.js')
+                .then(registration => {
+                    console.log('ServiceWorker registration successful with scope: ', registration.scope);
+                })
+                .catch(err => {
+                    console.log('ServiceWorker registration failed: ', err);
+                });
+        });
+    }
+    </script>
+</body>
+</html>

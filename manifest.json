@@ -1,0 +1,21 @@
+{
+  "name": "PaperTrack Admin Panel",
+  "short_name": "PaperTrack",
+  "description": "PaperTrack Admin Panel — Manage paper class attendance, students, reports and system settings.",
+  "start_url": "./admin.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#191c1b",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
